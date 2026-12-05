@@ -1,0 +1,19 @@
+; Strefa odwrotna 20.0.10.in-addr.arpa (sieć 10.0.20.0/24)
+;
+; UWAGA: przy KAŻDEJ zmianie tego pliku należy zwiększyć numer seryjny (Serial)!
+$TTL 300
+@   IN  SOA ns1.mockun.lan. admin.mockun.lan. (
+            2026120501 ; Serial
+            3600       ; Refresh
+            600        ; Retry
+            604800     ; Expire
+            60 )       ; Negative Cache TTL
+;
+@                   IN  NS      ns1.mockun.lan.
+;
+; Ostatni oktet adresu IP -> nazwa hosta
+11	IN  PTR     jenkins.mockun.lan.
+12	IN  PTR     agent.mockun.lan.
+13	IN  PTR     test.mockun.lan.
+14	IN  PTR     prod.mockun.lan.
+15	IN  PTR     agh.mockun.lan.

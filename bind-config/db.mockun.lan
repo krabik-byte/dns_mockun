@@ -1,0 +1,32 @@
+; Strefa wewnętrzna mockun.lan firmy MockunNet
+;
+; UWAGA: przy KAŻDEJ zmianie tego pliku należy zwiększyć numer seryjny (Serial)!
+;        Format: RRRRMMDDNN - data zmiany i numer zmiany w danym dniu,
+;        np. 2026100301 -> 2026100302 (druga zmiana tego samego dnia).
+;
+; Krótkie czasy TTL (300 s) oraz pamięci podręcznej odpowiedzi negatywnych (60 s) są celowe:
+; zmiany rekordów szybko stają się widoczne także dla klientów korzystających z AdGuard Home,
+; który przechowuje odpowiedzi w swojej pamięci podręcznej.
+$TTL 300
+@   IN  SOA ns1.mockun.lan. admin.mockun.lan. (
+            2026120501 ; Serial
+            3600       ; Refresh
+            600        ; Retry
+            604800     ; Expire
+            60 )       ; Negative Cache TTL
+;
+@           IN  NS      ns1.mockun.lan.
+;
+; Serwer DNS (produkcyjny)
+ns1         IN  A       10.0.20.14
+;
+; Serwery platformy
+jenkins     IN  A       10.0.20.11
+agent       IN  A       10.0.20.12
+test        IN  A       10.0.20.13
+prod        IN  A       10.0.20.14
+agh         IN  A       10.0.20.15
+;
+; Portal firmowy
+www         IN  A       10.0.20.14
+www-test    IN  A       10.0.20.13

@@ -1,0 +1,11 @@
+// Strefa wewnętrzna firmy
+zone "mockun.lan" {
+    type primary;
+    file "/etc/bind/db.mockun.lan";
+};
+
+// Strefa odwrotna (rekordy PTR) dla sieci laboratoryjnej 10.0.20.0/24
+zone "20.0.10.in-addr.arpa" {
+    type primary;
+    file "/etc/bind/db.20.0.10";
+};
