@@ -17,7 +17,8 @@ on:
     branches:
       - main
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '23 20 * * *'
+    - cron: '23 3 * * 0'
 
 permissions:
   contents: read
