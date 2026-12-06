@@ -1,0 +1,82 @@
+name: Ręczne wdrożenie DNS
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Unikalny tag istniejącego obrazu DNS
+        required: true
+        type: string
+      target:
+        description: Środowisko docelowe
+        required: true
+        type: choice
+        options:
+          - Testowe
+          - Produkcyjne
+      test_run:
+        description: ID przebiegu, który przeszedł test na TEST (wymagane dla PROD)
+        required: false
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    name: Sprawdź obraz i kwalifikację
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: verify
+        name: Sprawdź tag i dowód testu
+        env:
+          OBRAZ: ${{ vars.DOCKERHUB_USERNAME }}/dns_mockun
+          TAG: ${{ inputs.tag }}
+          TARGET: ${{ inputs.target }}
+          TEST_RUN: ${{ inputs.test_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $TAG =~ ^b[0-9]+-[0-9a-f]{7,40}$ ]] ||
+            { echo '::error::Podaj unikalny tag w formacie bNUMER-SHA.'; exit 1; }
+          digest=$(bash scripts/hub-digest.sh "$OBRAZ" "$TAG")
+          [[ -n $digest ]] || { echo "::error::Obraz $OBRAZ:$TAG nie istnieje w Docker Hub."; exit 1; }
+
+          if [[ $TARGET == Produkcyjne ]]; then
+            [[ $TEST_RUN =~ ^[0-9]+$ ]] ||
+              { echo '::error::PROD wymaga ID przebiegu z udanym testem TEST.'; exit 1; }
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN" |
+              jq -e --arg repo "$GITHUB_REPOSITORY" '
+                .head_repository.full_name == $repo and .head_branch == "main" and
+                ((.path == ".github/workflows/dns.yml" and (.event == "push" or .event == "schedule")) or
+                 (.path == ".github/workflows/manual-dns.yml" and .event == "workflow_dispatch"))' >/dev/null ||
+              { echo '::error::Przebieg nie jest zaufanym wdrożeniem DNS z main.'; exit 1; }
+            proof=$(mktemp -d)
+            gh run download "$TEST_RUN" --repo "$GITHUB_REPOSITORY" --name "dns-test-$TAG" --dir "$proof" ||
+              { echo '::error::Brak dowodu udanego testu TEST dla tego tagu.'; exit 1; }
+            [[ $(cat "$proof/dns-digest.txt") == "$digest" ]] ||
+              { echo '::error::Digest obrazu różni się od digestu przetestowanego na TEST.'; exit 1; }
+            printf 'Test kwalifikujący: %s/%s/actions/runs/%s\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TEST_RUN" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          printf 'Istniejący obraz: %s:%s@%s\n' "$OBRAZ" "$TAG" "$digest"
+
+  deploy:
+    name: Wdrożenie ręczne
+    needs: verify
+    uses: ./.github/workflows/deploy-dns.yml
+    with:
+      target: ${{ inputs.target }}
+      tag: ${{ inputs.tag }}
+      digest: ${{ needs.verify.outputs.digest }}

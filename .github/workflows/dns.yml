@@ -1,4 +1,4 @@
-name: DNS CI
+name: DNS CI/CD
 
 on:
   push:
@@ -17,10 +17,14 @@ on:
     branches:
       - main
   schedule:
-    - cron: '23 3 * * *'
+    - cron: '7,22,37,52 * * * *'
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   lint:
@@ -77,3 +81,115 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: bash scripts/check-soa.sh dns-ci "$DNS_ZONE" "bind-config/$DNS_FILE"
+
+  publish:
+    name: Publikacja obrazu
+    needs: [lint, bind]
+    if: github.event_name == 'schedule' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag'))
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: dns-publish
+      cancel-in-progress: false
+    env:
+      OBRAZ: ${{ vars.DOCKERHUB_USERNAME }}/dns_mockun
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      digest: ${{ steps.release.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Sprawdź tagi w rejestrze
+        id: plan
+        run: |
+          unique="b$GITHUB_RUN_ID-${GITHUB_SHA:0:12}"
+          version=''
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            [[ $GITHUB_REF_NAME =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
+              { echo '::error::Oczekiwano taga Git vMAJOR.MINOR.PATCH.'; exit 1; }
+            git merge-base --is-ancestor HEAD origin/main ||
+              { echo '::error::Tag Git musi wskazywać commit należący do main.'; exit 1; }
+            version=${GITHUB_REF_NAME#v}
+          fi
+
+          existing=$(bash scripts/hub-digest.sh "$OBRAZ" "$unique")
+          if [[ -n $version ]]; then
+            semantic=$(bash scripts/hub-digest.sh "$OBRAZ" "$version")
+            if [[ -n $semantic && $semantic != "$existing" ]]; then
+              echo "::error::Wersja $version już istnieje w Docker Hub."
+              exit 1
+            fi
+          fi
+          printf 'tag=%s\nversion=%s\nexisting=%s\n' "$unique" "$version" "$existing" >> "$GITHUB_OUTPUT"
+      - name: Logowanie do Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Zbuduj obraz i opublikuj unikalny tag
+        id: build
+        if: steps.plan.outputs.existing == ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          pull: true
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: ${{ github.event_name != 'schedule' && 'type=gha,scope=dns' || '' }}
+          cache-to: ${{ github.event_name != 'schedule' && 'type=gha,scope=dns,mode=max' || '' }}
+          tags: ${{ env.OBRAZ }}:${{ steps.plan.outputs.tag }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+      - name: Zapisz digest, seriale SOA i tag
+        id: release
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          EXISTING: ${{ steps.plan.outputs.existing }}
+          BUILT_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          digest=${EXISTING:-$BUILT_DIGEST}
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ $(bash scripts/hub-digest.sh "$OBRAZ" "$TAG") == "$digest" ]]
+          if [[ -n $EXISTING ]]; then
+            echo "Ponowienie używa obrazu $TAG@$digest bez ponownego budowania."
+          fi
+
+          if [[ -n $VERSION ]]; then
+            if [[ -z $(bash scripts/hub-digest.sh "$OBRAZ" "$VERSION") ]]; then
+              docker buildx imagetools create --prefer-index=false --tag "$OBRAZ:$VERSION" "$OBRAZ@$digest"
+            fi
+            [[ $(bash scripts/hub-digest.sh "$OBRAZ" "$VERSION") == "$digest" ]]
+          elif [[ -z $EXISTING ]]; then
+            docker buildx imagetools create --prefer-index=false --tag "$OBRAZ:latest" "$OBRAZ@$digest"
+            [[ $(bash scripts/hub-digest.sh "$OBRAZ" latest) == "$digest" ]]
+          fi
+
+          docker pull "$OBRAZ@$digest"
+          serials=$(bash scripts/dns-serials.sh "$OBRAZ@$digest")
+          read -r forward reverse <<< "$serials"
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          printf 'Tag przekazany do wdrożeń: %s\nDigest: %s\nSeriale SOA (prosta, odwrotna): %s %s\n' \
+            "$TAG" "$digest" "$forward" "$reverse" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  deploy-test:
+    name: Wdrożenie TEST
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/deploy-dns.yml
+    with:
+      target: Testowe
+      tag: ${{ needs.publish.outputs.tag }}
+      digest: ${{ needs.publish.outputs.digest }}
+
+  deploy-prod:
+    name: Wdrożenie PROD
+    needs: [publish, deploy-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/deploy-dns.yml
+    with:
+      target: Produkcyjne
+      tag: ${{ needs.publish.outputs.tag }}
+      digest: ${{ needs.publish.outputs.digest }}
