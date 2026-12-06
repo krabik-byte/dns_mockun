@@ -3,7 +3,7 @@
 ; UWAGA: przy KAŻDEJ zmianie tego pliku należy zwiększyć numer seryjny (Serial)!
 $TTL 300
 @   IN  SOA ns1.mockun.lan. admin.mockun.lan. (
-            2026120501 ; Serial
+            2026120601 ; Serial
             3600       ; Refresh
             600        ; Retry
             604800     ; Expire

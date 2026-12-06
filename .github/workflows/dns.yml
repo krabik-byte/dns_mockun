@@ -1,0 +1,79 @@
+name: DNS CI
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'v*.*.*'
+    paths:
+      - 'bind-config/**'
+      - Dockerfile
+      - .dockerignore
+      - docker-compose.yml
+      - '.github/workflows/**'
+      - 'scripts/**'
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: '23 3 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Hadolint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile
+
+  bind:
+    name: BIND / ${{ matrix.case.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        case:
+          - name: configuration
+            check: config
+          - name: forward zone
+            check: zone
+            zone: mockun.lan
+            file: db.mockun.lan
+          - name: reverse zone
+            check: zone
+            zone: 20.0.10.in-addr.arpa
+            file: db.20.0.10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build BIND image
+        run: docker build --pull -t dns-ci .
+      - name: Check BIND configuration
+        if: matrix.case.check == 'config'
+        run: docker run --rm dns-ci named-checkconf -z /etc/bind/named.conf
+      - name: Check zone
+        if: matrix.case.check == 'zone'
+        env:
+          DNS_ZONE: ${{ matrix.case.zone }}
+          DNS_FILE: ${{ matrix.case.file }}
+        run: docker run --rm dns-ci named-checkzone "$DNS_ZONE" "/etc/bind/$DNS_FILE"
+      - name: Check SOA serial
+        if: matrix.case.check == 'zone'
+        env:
+          DNS_ZONE: ${{ matrix.case.zone }}
+          DNS_FILE: ${{ matrix.case.file }}
+          CI_EVENT: ${{ github.event_name }}
+          CI_REF: ${{ github.ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: bash scripts/check-soa.sh dns-ci "$DNS_ZONE" "bind-config/$DNS_FILE"
