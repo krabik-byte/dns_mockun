@@ -9,7 +9,7 @@
 ; który przechowuje odpowiedzi w swojej pamięci podręcznej.
 $TTL 300
 @   IN  SOA ns1.mockun.lan. admin.mockun.lan. (
-            2026120601 ; Serial
+            2026120602 ; Serial
             3600       ; Refresh
             600        ; Retry
             604800     ; Expire
@@ -29,5 +29,5 @@ agh         IN  A       10.0.20.15
 ;
 ; Portal firmowy
 www         IN  A       10.0.20.14
-www-test    IN  A       10.0.20.13
+www-test    IN  A       10.0.20.999
 ; Próba CI: zmiana strefy z niezmienionym serialem.
