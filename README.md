@@ -1,8 +1,7 @@
 # Serwer DNS firmy MockunNet (repozytorium `dns_mockun`)
 
 Autorytatywny serwer DNS (BIND 9) w kontenerze Docker dla strefy `mockun.lan` oraz
-strefy odwrotnej `20.0.10.in-addr.arpa`. Przepływy GitHub Actions są częścią
-projektu do samodzielnego wykonania.
+strefy odwrotnej `20.0.10.in-addr.arpa`. GitHub Actions sprawdza konfigurację, publikuje obraz i wdraża go na TEST oraz PROD.
 
 ## Zawartość
 
@@ -18,7 +17,7 @@ projektu do samodzielnego wykonania.
 ## Zasady pracy ze strefami
 
 - Przy **każdej** zmianie pliku strefy należy zwiększyć numer seryjny SOA (format
-  `RRRRMMDDNN`). Przepływ CI ma wykrywać zmianę strefy bez zwiększenia numeru (Część 3, pkt 4).
+  `RRRRMMDDNN`). CI zatrzymuje przebieg przy zmianie strefy bez zwiększenia seriala.
 - Czasy TTL są celowo krótkie, aby zmiany szybko docierały do klientów przez AdGuard Home.
 - Strefa odwrotna zawiera **jeden** rekord PTR na adres, wskazujący nazwę kanoniczną serwera
   (`prod`, `test`, `jenkins`, `agent`, `agh`, `gitlab`). Nazwy pomocnicze wskazujące ten sam adres
