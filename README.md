@@ -62,6 +62,10 @@ OBRAZ=login_docker_hub/dns_mockun TAG=b57-1a2b3c4 docker compose up -d
 Zmienne `OBRAZ` i `TAG` są wymagane - brak któregokolwiek przerywa polecenie. Dzięki temu na
 TEST i PROD zawsze trafia jawnie wskazany, przetestowany obraz.
 
-## Do wykonania samodzielnie (nie ma w tym repozytorium)
+## Potoki GitHub Actions
 
-- przepływy w katalogu `.github/workflows/` (CI, CD, wycofanie zmian) - Część 3 projektu.
+`DNS CI/CD` sprawdza konfigurację, obie strefy, wzrost seriali SOA i Dockerfile. Push na `main` publikuje i testuje obraz na TEST, a wdrożenie tej samej wersji na PROD wymaga akceptacji. Tag Git `vMAJOR.MINOR.PATCH` z `main` publikuje obraz i wersję `MAJOR.MINOR.PATCH`. Harmonogram pobiera bazę od nowa, pomija cache budowania i wdraża obraz na TEST.
+
+W `Ręczne wdrożenie DNS` wybierz gałąź `main`, podaj unikalny tag obrazu i wybierz `Testowe` albo `Produkcyjne`. Dla PROD podaj też numer przebiegu, którego zadanie TEST zapisało artefakt `dns-test-<tag>`. Taki numer znajduje się w adresie przebiegu za `/actions/runs/`. Workflow porównuje zapisany digest z rejestrem i kieruje wdrożenie do akceptacji.
+
+Wdrożenia używają pary unikalnego tagu i digestu. Testy po wdrożeniu porównują rekordy A i PTR oraz serial obu stref z wybranego obrazu. Przy wycofaniu zmian podaj tag poprzedniego przetestowanego obrazu. Błąd testu po podmianie uruchamia przywracanie poprzedniego kontenera.

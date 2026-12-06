@@ -152,7 +152,7 @@ jobs:
         run: |
           digest=${EXISTING:-$BUILT_DIGEST}
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-          [[ $(bash scripts/hub-digest.sh "$OBRAZ" "$TAG") == "$digest" ]]
+          bash scripts/hub-digest.sh "$OBRAZ" "$TAG" "$digest" >/dev/null
           if [[ -n $EXISTING ]]; then
             echo "Ponowienie używa obrazu $TAG@$digest bez ponownego budowania."
           fi
@@ -161,10 +161,10 @@ jobs:
             if [[ -z $(bash scripts/hub-digest.sh "$OBRAZ" "$VERSION") ]]; then
               docker buildx imagetools create --prefer-index=false --tag "$OBRAZ:$VERSION" "$OBRAZ@$digest"
             fi
-            [[ $(bash scripts/hub-digest.sh "$OBRAZ" "$VERSION") == "$digest" ]]
+            bash scripts/hub-digest.sh "$OBRAZ" "$VERSION" "$digest" >/dev/null
           elif [[ -z $EXISTING ]]; then
             docker buildx imagetools create --prefer-index=false --tag "$OBRAZ:latest" "$OBRAZ@$digest"
-            [[ $(bash scripts/hub-digest.sh "$OBRAZ" latest) == "$digest" ]]
+            bash scripts/hub-digest.sh "$OBRAZ" latest "$digest" >/dev/null
           fi
 
           docker pull "$OBRAZ@$digest"
