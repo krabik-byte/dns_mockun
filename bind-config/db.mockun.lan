@@ -30,4 +30,4 @@ agh         IN  A       10.0.20.15
 ; Portal firmowy
 www         IN  A       10.0.20.14
 www-test    IN  A       10.0.20.13
-nowy        IN  A       10.0.20.14
+nowy        IN  A       10.0.20.13
